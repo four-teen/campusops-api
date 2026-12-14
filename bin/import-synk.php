@@ -132,7 +132,7 @@ if (!in_array($mode, ['cutover','roster'], true) || array_diff($options, ['--dry
 }
 
 try {
-    if (strcasecmp(campusops_config('CAMPUSOPS_SYNK_DB_NAME'), 'campusops') === 0) {
+    if (in_array(strtolower(campusops_config('CAMPUSOPS_SYNK_DB_NAME')), ['campusops_db', 'campusops'], true)) {
         throw new RuntimeException('The Synk source must use a separate database name.');
     }
     $target = campusops_database();

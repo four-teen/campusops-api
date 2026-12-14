@@ -1,4 +1,4 @@
 /.local/
-/.env
+/.env*
 /backend/config.local.php
 /storage/

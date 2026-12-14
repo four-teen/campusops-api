@@ -4,8 +4,14 @@ function campusops_config(string $key, string $default = ''): string
 {
     static $local;
     if ($local === null) {
-        $path = __DIR__ . '/config.local.php';
+        $path = getenv('CAMPUSOPS_CONFIG_FILE');
+        if ($path === false || $path === '') {
+            $profile = PHP_OS_FAMILY === 'Windows' ? getenv('LOCALAPPDATA') : false;
+            $windowsConfig = $profile ? $profile . '/CampusOps/config.php' : '';
+            $path = is_file($windowsConfig) ? $windowsConfig : __DIR__ . '/config.local.php';
+        }
         $local = is_file($path) ? require $path : [];
+        if (!is_array($local)) throw new RuntimeException('CampusOps configuration must return an array.');
     }
     $value = getenv($key);
     return $value === false ? (string)($local[$key] ?? $default) : $value;
@@ -37,13 +43,13 @@ function campusops_session(): void
 function campusops_database(string $prefix = 'CAMPUSOPS_DB_'): mysqli
 {
     mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
-    $database = campusops_config($prefix . 'NAME', $prefix === 'CAMPUSOPS_DB_' ? 'campusops' : '');
+    $database = campusops_config($prefix . 'NAME', $prefix === 'CAMPUSOPS_DB_' ? 'campusops_db' : '');
     $user = campusops_config($prefix . 'USER');
     if ($database === '' || $user === '') {
         throw new RuntimeException('Database credentials are required.');
     }
-    if ($prefix === 'CAMPUSOPS_DB_' && $database !== 'campusops') {
-        throw new RuntimeException('The CampusOps database must be named campusops.');
+    if ($prefix === 'CAMPUSOPS_DB_' && !in_array($database, ['campusops_db', 'campusops'], true)) {
+        throw new RuntimeException('The CampusOps database must be named campusops_db or campusops.');
     }
     $conn = mysqli_init();
     $conn->options(MYSQLI_OPT_CONNECT_TIMEOUT, 5);
