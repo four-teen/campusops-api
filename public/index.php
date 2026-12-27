@@ -2,6 +2,14 @@
 require_once __DIR__ . '/../backend/http.php';
 
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+$mount = '/campusops-api';
+
+if ($path === $mount) {
+    $path = '/';
+} elseif (is_string($path) && str_starts_with($path, $mount . '/')) {
+    $path = substr($path, strlen($mount));
+}
+
 $method = $_SERVER['REQUEST_METHOD'];
 $root = dirname(__DIR__);
 header('Cache-Control: private, no-store');
