@@ -1,0 +1,4 @@
+# VertrigoServ also exposes the parent www directory through Apache.
+<FilesMatch "(?i)^\.env(?:\.|$)">
+    Require all denied
+</FilesMatch>

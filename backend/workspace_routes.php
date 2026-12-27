@@ -4,11 +4,12 @@ require_once __DIR__ . '/management_catalog_helper.php';
 
 if ($path === '/api/attendance-pass') {
     campusops_post();
+    require_once __DIR__ . '/account_access.php';
     $id = (int)($_SESSION['attendance_student_id'] ?? 0);
     $email = (string)($_SESSION['attendance_email'] ?? '');
-    if ($id < 1 || !synk_management_query($conn, 'SELECT student_id FROM tbl_student_management
-        WHERE student_id=? AND LOWER(TRIM(email_address))=?', 'is', [$id, $email])) {
-        campusops_json(['message' => 'Sign in with your school Google account.'], 401);
+    if (empty($_SESSION['google_subject']) || !campusops_attendance_allowed($conn, $id, $email)) {
+        unset($_SESSION['attendance_student_id'], $_SESSION['attendance_email']);
+        campusops_json(['message' => 'Your student attendance access is unavailable.'], 403);
     }
     require_once __DIR__ . '/management_attendance_helper.php';
     campusops_json(['qr_code' => synk_management_student_qr($conn, $id)]);

@@ -1,25 +1,45 @@
 <?php
 if (!isset($scope,$directory,$term)) { http_response_code(404); exit; }
 $filters = $directory['filters']; $pagination = $directory['pagination'];
-$studentUrl = static function (array $changes = []) use ($pageUrl,$filters): string {
-    return $pageUrl('students.php',array_merge(['search'=>$filters['search'],'page_size'=>$filters['page_size']],$changes));
+$directoryPage = $dashboardDirectory ? 'index.php' : 'students.php';
+$studentUrl = static function (array $changes = []) use ($pageUrl,$filters,$directoryPage,$dashboardDirectory): string {
+    $params = ['search'=>$filters['search'],'page_size'=>$filters['page_size']];
+    if ($filters['program_id']) $params['program_id'] = $filters['program_id'];
+    return $pageUrl($directoryPage,array_merge($params,$changes)) . ($dashboardDirectory ? '#student-directory' : '');
 };
 $canManageExemptions = $permissions['manage_exemptions'] && $term['period_key'] === $currentTerm['period_key'];
 ?>
-<?php if (!$studentResultsOnly): ?><h1 class="visually-hidden"><?= $evaluationDirectory ? 'Check faculty evaluation' : 'Students' ?></h1><?php endif; ?>
-<?php if (!$evaluationDirectory): ?>
+<?php if (!$studentResultsOnly && !$dashboardDirectory): ?><h1 class="visually-hidden"><?= $evaluationDirectory ? 'Check faculty evaluation' : 'Students' ?></h1><?php endif; ?>
+<?php if (!$evaluationDirectory && !$dashboardDirectory): ?>
 <section id="management-student-summary" class="management-stats management-catalog-stats management-student-stats" aria-label="Student overview"><?php foreach([['students','Unique students','bx-group','primary'],['classes','Imported classes','bx-book-open','success'],['programs','Programs','bx-buildings','info']] as $stat): ?><article class="card management-stat"><span class="management-stat-icon bg-label-<?= $stat[3] ?>"><i class="bx <?= $stat[2] ?>" aria-hidden="true"></i></span><div><span><?= $stat[1] ?></span><strong><?= number_format($directory['summary'][$stat[0]]) ?></strong></div></article><?php endforeach; ?></section>
 <?php endif; ?>
 <?php if (!$studentResultsOnly): ?>
-<section class="card dean-page-card management-panel management-student-listing" aria-labelledby="directory-filters-title">
-  <div class="management-panel-heading"><h2 id="directory-filters-title" class="management-student-heading"><span class="card-section-title mb-0">DIRECTORY</span><span aria-hidden="true">|</span><span><?= $evaluationDirectory ? 'Faculty evaluation status' : 'Student listing' ?></span></h2></div>
-  <form class="management-filters management-student-search-form" method="get" action="students.php" id="management-student-filters"><input type="hidden" name="term" value="<?= synk_management_h($term['key']) ?>"><input type="hidden" name="exam_term" value="<?= synk_management_h($term['exam_term']) ?>">
+<section id="student-directory" class="card dean-page-card management-panel management-student-listing" aria-labelledby="directory-filters-title">
+  <div class="management-panel-heading">
+    <h2 id="directory-filters-title" class="management-student-heading">
+      <span class="card-section-title mb-0">DIRECTORY</span><span aria-hidden="true">|</span>
+      <span><?= $evaluationDirectory ? 'Faculty evaluation status' : 'Student listing' ?></span>
+    </h2>
+    <?php if ($dashboardDirectory): ?>
+      <a href="<?= synk_management_h($pageUrl('students.php',['search'=>$filters['search'],'page_size'=>$filters['page_size'],'page'=>$pagination['page']])) ?>">Open Students <i class="bx bx-right-arrow-alt" aria-hidden="true"></i></a>
+    <?php elseif ($filters['program_id']): ?>
+      <span><?= synk_management_h($filters['program_label']) ?> · <a href="<?= synk_management_h($studentUrl(['program_id'=>null])) ?>">All programs</a></span>
+    <?php endif; ?>
+  </div>
+  <form class="management-filters management-student-search-form" method="get" action="<?= $directoryPage ?>" id="management-student-filters">
+    <input type="hidden" name="term" value="<?= synk_management_h($term['key']) ?>">
+    <input type="hidden" name="exam_term" value="<?= synk_management_h($term['exam_term']) ?>">
+    <?php if ($filters['program_id']): ?><input type="hidden" name="program_id" value="<?= (int)$filters['program_id'] ?>"><?php endif; ?>
     <div class="management-filter-search"><label for="student-search">Search students</label><input class="form-control" id="student-search" type="search" name="search" maxlength="150" value="<?= synk_management_h($filters['search']) ?>" placeholder="Student ID or name"></div>
     <div class="management-student-page-size"><label for="student-page-size">Students per page</label><select class="form-select" id="student-page-size" name="page_size"><?php foreach([25,50,100] as $size): ?><option value="<?= $size ?>"<?= $filters['page_size']===$size ? ' selected' : '' ?>><?= $size ?> per page</option><?php endforeach; ?></select></div>
   </form>
   <p id="management-student-search-status" class="visually-hidden" role="status"></p>
   <p id="management-student-search-error" class="alert alert-warning mx-3" role="alert" hidden></p>
 </section>
+<div id="management-student-loader" class="campusops-loader campusops-loader--compact" role="status" hidden>
+  <span class="campusops-loader-mark" aria-hidden="true"></span>
+  <p>Loading students…</p>
+</div>
 <?php endif; ?>
 
 <section id="management-student-results" class="card dean-page-card management-panel" aria-label="Student directory">
@@ -100,7 +120,7 @@ $canManageExemptions = $permissions['manage_exemptions'] && $term['period_key'] 
     </div>
   <?php endif; ?>
   <nav class="management-pagination" aria-label="Student result pages"><span>Page <?= $pagination['page'] ?> of <?= $pagination['pages'] ?> · <?= number_format($pagination['total']) ?> students<?php if($pagination['total']): ?> · Showing <?= $pagination['from'] ?>–<?= $pagination['to'] ?><?php endif; ?></span><div><?php foreach(['Previous'=>-1,'Next'=>1] as $label=>$step): $next=$pagination['page']+$step; ?><a class="btn btn-sm btn-outline-primary<?= $next<1 || $next>$pagination['pages'] ? ' disabled' : '' ?>"<?= $next<1 || $next>$pagination['pages'] ? ' aria-disabled="true" tabindex="-1"' : '' ?> href="<?= synk_management_h($studentUrl(['page'=>max(1,$next)])) ?>"><?= $label ?></a><?php endforeach; ?></div></nav>
-  <?php if (!$evaluationDirectory): ?><p class="management-directory-note"><i class="bx bx-info-circle" aria-hidden="true"></i>Students appear once per selected scope, using the same directory source as the Dean's module.</p><?php endif; ?>
+  <?php if (!$evaluationDirectory): ?><p class="management-directory-note"><i class="bx bx-info-circle" aria-hidden="true"></i>Each student appears once for the selected college and semester.</p><?php endif; ?>
 </section>
 <?php if ($studentResultsOnly || $evaluationDirectory) return; ?>
 <div class="modal fade management-evaluation-reminder" id="management-evaluation-reminder" tabindex="-1"

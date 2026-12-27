@@ -7,7 +7,7 @@ $menuGroups = [
 ];
 ?>
 <aside id="layout-menu" class="layout-menu menu-vertical menu bg-menu-theme" aria-label="Management navigation">
-  <div class="app-brand demo"><a href="<?= synk_management_h('/') ?>" class="app-brand-link"><span class="app-brand-logo demo"><img src="/campusops.svg" width="40" height="40" alt=""></span><span class="app-brand-text demo menu-text fw-bolder ms-2">CampusOps</span></a><button type="button" class="layout-menu-toggle menu-link text-large ms-auto d-block d-xl-none management-menu-close" aria-label="Close navigation"><i class="bx bx-chevron-left bx-sm align-middle" aria-hidden="true"></i></button></div>
+  <div class="app-brand demo"><a href="<?= synk_management_h($pageUrl($managementHome)) ?>" class="app-brand-link"><span class="app-brand-logo demo"><img src="/sksu-seal.svg" width="40" height="40" alt=""></span><span class="app-brand-text demo menu-text fw-bolder ms-2">CampusOps</span></a><button type="button" class="layout-menu-toggle menu-link text-large ms-auto d-block d-xl-none management-menu-close" aria-label="Close navigation"><i class="bx bx-chevron-left bx-sm align-middle" aria-hidden="true"></i></button></div>
   <div class="menu-inner-shadow"></div>
   <ul class="menu-inner py-1 management-nav">
     <?php foreach($menuGroups as $groupLabel=>$keys): if (!$canOpenDashboard && !array_intersect($keys,array_keys($navigation))) continue; ?>
@@ -17,5 +17,8 @@ $menuGroups = [
       <?php endforeach; ?>
     <?php endforeach; ?>
   </ul>
-  <div class="management-sidebar-college" aria-label="Assigned college"><span>College</span><strong><?= synk_management_h($scope['college_name']) ?></strong></div>
+  <div class="management-sidebar-college" aria-label="Assigned college">
+    <span>College</span><strong><?= synk_management_h($scope['college_name']) ?></strong>
+    <?php if (!empty($_SESSION['platform_admin_id']) || !empty($_SESSION['attendance_student_id'])): ?><a href="/">Switch workspace</a><?php endif; ?>
+  </div>
 </aside>

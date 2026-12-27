@@ -3,7 +3,7 @@ require_once __DIR__ . '/../backend/config.php';
 
 try {
     $conn = campusops_database();
-    foreach (['directory.sql', 'management.sql'] as $file) {
+    foreach (['directory.sql', 'management.sql', 'platform.sql'] as $file) {
         $conn->multi_query(file_get_contents(__DIR__ . '/../db/' . $file));
         do {
             $result = $conn->store_result();

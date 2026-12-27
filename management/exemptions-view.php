@@ -11,10 +11,14 @@ $exemptionCanWrite=$permissions['manage_exemptions'] && $term['period_key']===$c
   </div></aside>
   <div class="alert alert-danger mx-4" id="exemption-page-error" role="alert" hidden></div>
   <div class="alert alert-success mx-4" id="exemption-page-notice" role="status" hidden></div>
-  <h3 class="management-exemption-section-title">Reusable lists</h3><div id="exemption-lists" class="management-exemption-lists" aria-live="polite">Loading lists…</div>
+  <div id="exemption-page-loader" class="campusops-loader campusops-loader--compact" role="status">
+    <span class="campusops-loader-mark" aria-hidden="true"></span>
+    <p>Loading exemptions…</p>
+  </div>
+  <h3 class="management-exemption-section-title">Reusable lists</h3><div id="exemption-lists" class="management-exemption-lists" aria-live="polite"></div>
   <h3 class="management-exemption-section-title">Saved exemptions</h3>
   <form id="exemption-filter-form" class="management-exemption-filters px-4"><div><label class="form-label" for="exemption-filter-search">Student name or ID</label><input class="form-control" id="exemption-filter-search" type="search" maxlength="150"></div><div><label class="form-label" for="exemption-filter-event">Event</label><select class="form-select" id="exemption-filter-event"><option value="">All events and contributions</option></select></div><button class="btn btn-outline-primary" type="submit">Filter</button></form>
-  <div id="exemption-grants" class="management-exemption-grants" aria-live="polite">Loading saved exemptions…</div>
+  <div id="exemption-grants" class="management-exemption-grants" aria-live="polite"></div>
   <div class="management-pagination"><span id="exemption-page-summary"></span><div><button type="button" class="btn btn-sm btn-outline-primary" id="exemption-previous">Previous</button><button type="button" class="btn btn-sm btn-outline-primary" id="exemption-next">Next</button></div></div>
   <details class="mx-4 mb-4"><summary>Recent exemption activity</summary><ul class="management-exemption-audit" id="exemption-audit"></ul></details>
 </section>

@@ -6,6 +6,9 @@ $cssoReceipt = strtoupper(trim($receipt['college_code'] ?? '')) === 'CCS'
     && strtoupper(trim($receipt['organization_code'])) === 'CSSO';
 ?>
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title><?= $cssoReceipt ? 'Official receipt' : 'Payment receipt' ?> <?= $h($receipt['receipt_number']) ?> | CampusOps</title>
+<link rel="icon" href="/sksu-seal.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/campusops-loader.css">
+<script src="/campusops-navigation.js" defer></script>
 <link rel="stylesheet" href="/workspace-assets/assets/css/brand.css?v=1">
 <style>
 body{font:15px/1.6 system-ui,sans-serif;color:#253348;background:#f5f6fa;margin:0;padding:24px}.receipt{max-width:800px;margin:auto;background:white;padding:36px;border:1px solid #e1e6ee;border-radius:12px}header{border-bottom:2px solid #696cff;margin-bottom:24px}header h1{margin:0;font-size:27px}header p{margin:5px 0 18px;color:#607087}.details{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:24px 0}.details strong,.details span{display:block;overflow-wrap:anywhere}small{color:#64748b}table{border-collapse:collapse;width:100%;font-size:13px}th,td{padding:12px 8px;border-bottom:1px solid #e5e9f1;text-align:right}th:first-child,td:first-child{text-align:left;overflow-wrap:anywhere}tfoot{font-weight:bold}footer{margin-top:24px}button{padding:12px 20px;background:#696cff;color:white;border:0;border-radius:8px;cursor:pointer}.table-scroll{overflow-x:auto}@media(max-width:550px){body{padding:10px}.receipt{padding:18px}.details{grid-template-columns:1fr}table{min-width:540px}}@media print{body{background:white;padding:0}.receipt{border:0;padding:0;max-width:none}button{display:none}.table-scroll{overflow:visible}table{min-width:0}}

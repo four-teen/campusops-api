@@ -28,15 +28,17 @@ if (!isset($navigation[$page])) { http_response_code(404); exit('Page not found.
 $pageOperation = static function (string $key): string {
     return ['students'=>'student_directory','financial'=>'records'][$key] ?? $key;
 };
-$studentResultsOnly = $page === 'students' && ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET'
-    && ($_SERVER['HTTP_X_MANAGEMENT_STUDENT_RESULTS'] ?? '') === '1';
-if ($page === 'students') header('Vary: X-Management-Student-Results', false);
 try{
     $permissions = $page === 'dashboard' ? synk_management_permissions($conn,$scope)
         : synk_management_require_permission($conn,$scope,$pageOperation($page));
 }catch(SynkManagementPermissionDenied $error){http_response_code(403);exit(synk_management_h($error->getMessage()));}
 $canOpenDashboard = $permissions['dashboard'];
 $canViewStudentRecords = synk_management_operation_allowed($permissions,'student_records');
+$dashboardDirectory = $page === 'dashboard' && !$permissions['is_officer'] && $canViewStudentRecords;
+$hasDirectory = $page === 'students' || $dashboardDirectory;
+$studentResultsOnly = $hasDirectory && ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET'
+    && ($_SERVER['HTTP_X_MANAGEMENT_STUDENT_RESULTS'] ?? '') === '1';
+if ($hasDirectory) header('Vary: X-Management-Student-Results', false);
 $evaluationDirectory = $page === 'students' && !$canViewStudentRecords;
 $managementHome = $canOpenDashboard ? 'index.php' : 'students.php';
 if (!$canOpenDashboard && $page === 'dashboard') { header('Location: '.$managementHome); exit; }
@@ -67,18 +69,21 @@ try {
         $paymentRegister = synk_management_payment_register($conn,$scope,$term,$currentTerm,$_GET);
     }
     if ($page === 'payment_corrections') require __DIR__.'/payment-corrections-controller.php';
-    $analytics = $page === 'dashboard' ? synk_management_analytics($conn,$scope,$term) : [];
+    $loadDashboard = $page === 'dashboard' && !$studentResultsOnly;
+    $analytics = $loadDashboard ? synk_management_analytics($conn,$scope,$term) : [];
     $collectionTotals = null;
-    if ($page === 'dashboard' && synk_management_operation_allowed($permissions,'records')) {
+    if ($loadDashboard && synk_management_operation_allowed($permissions,'records')) {
         require_once __DIR__.'/../backend/management_collection_helper.php';
         $collectionTotals = synk_management_collection_totals($conn,$scope,$currentTerm);
     }
     $directory = null;
-    if ($page === 'students') {
-        // The header owns the viewing period. Removed controls must not remain
-        // active through bookmarked directory/program/section filter values.
+    if ($hasDirectory) {
+        // Use the same viewing period and permissions for the full list and dashboard.
         $directoryInput = ['term'=>$term['key'],'exam_term'=>$term['exam_term']]
             + array_intersect_key($_GET,array_flip(['search','page','page_size']));
+        if ($page === 'students' && $canViewStudentRecords && isset($_GET['program_id'])) {
+            $directoryInput['program_id'] = $_GET['program_id'];
+        }
         $directory = synk_management_directory($conn, $scope, $directoryInput);
         $studentIds = array_column($directory['rows'], 'student_id');
         if ($canViewStudentRecords) {
@@ -132,7 +137,8 @@ catch (Throwable $error) {
 $years = $evaluationDirectory ? [] : synk_management_query($conn, 'SELECT ay_id,ay FROM tbl_academic_years ORDER BY ay DESC,ay_id DESC');
 $collegeLabel = trim($scope['college_code']) ?: $scope['college_name'];
 $organizationLabel = $scope['organization_code'];
-$pageTitle = $navigation[$page][0];
+$pageTitle = $page === 'dashboard' && !$permissions['is_officer'] ? 'Administrator dashboard' : $navigation[$page][0];
+$includeExemptions = !$evaluationDirectory && ($hasDirectory || in_array($page,['exemptions','events','flag_raising','contributions'],true));
 $accountName = trim((string)$_SESSION['username']) ?: 'Management';
 ?>
 <!DOCTYPE html>
@@ -140,7 +146,9 @@ $accountName = trim((string)$_SESSION['username']) ?: 'Management';
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title><?= synk_management_h($pageTitle . ' | ' . $collegeLabel . ' Management | CampusOps') ?></title>
-  <link rel="icon" href="/campusops.svg" type="image/png">
+  <link rel="icon" href="/sksu-seal.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/campusops-loader.css">
+  <script src="/campusops-navigation.js" defer></script>
   <link rel="stylesheet" href="/workspace-assets/assets/vendor/fonts/boxicons.css">
   <link rel="stylesheet" href="/workspace-assets/assets/vendor/css/core.css"><link rel="stylesheet" href="/workspace-assets/assets/vendor/css/theme-default.css">
   <link rel="stylesheet" href="/workspace-assets/assets/css/demo.css">
@@ -150,7 +158,7 @@ $accountName = trim((string)$_SESSION['username']) ?: 'Management';
   <script src="/workspace-assets/assets/vendor/js/helpers.js"></script><script src="/workspace-assets/assets/js/config.js"></script>
   <?php if($page==='officers'): ?><link rel="stylesheet" href="officers.css?v=1"><?php endif; ?>
   <?php if($page==='reports'): ?><link rel="stylesheet" href="reports.css?v=1"><?php endif; ?>
-  <link rel="stylesheet" href="portal.css?v=1">
+  <link rel="stylesheet" href="portal.css?v=2">
   <?php if($page==='financial'): ?><link rel="stylesheet" href="financial.css?v=1"><?php endif; ?>
   <?php if($page==='payment_corrections'): ?><link rel="stylesheet" href="payment-corrections.css?v=1"><?php endif; ?>
   <?php if($page==='student_permits'): ?><link rel="stylesheet" href="student-permits.css?v=1"><?php endif; ?>
@@ -167,7 +175,7 @@ $accountName = trim((string)$_SESSION['username']) ?: 'Management';
       <section class="card dean-page-card management-heading">
         <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
           <div>
-            <p class="card-section-title management-heading-context mb-1"><span><?= synk_management_h($organizationLabel) ?> WORKSPACE</span><span aria-hidden="true">·</span><span><?= synk_management_h($scope['college_name']) ?></span></p>
+            <p class="card-section-title management-heading-context mb-1"><span><?= synk_management_h($page === 'dashboard' ? $scope['organization_name'] : $organizationLabel) ?></span><span aria-hidden="true">·</span><span><?= synk_management_h($scope['college_name']) ?></span></p>
             <h1 class="dean-page-title"><?= synk_management_h($pageTitle) ?></h1>
           </div>
           <?php if ($page === 'dashboard' && $permissions['payment_corrections']): ?>
@@ -185,7 +193,13 @@ $accountName = trim((string)$_SESSION['username']) ?: 'Management';
       ?>
       <section class="management-stats management-dashboard-stats" aria-label="Dashboard totals">
         <?php foreach ($dashboardStats as [$statKey,$label,$icon,$color]): ?>
-        <?php if ($statKey === 'collected'): ?>
+        <?php if ($statKey === 'students' && $dashboardDirectory): ?>
+        <a class="card management-stat management-collected-stat" href="#student-directory" aria-label="View <?= number_format($analytics['students']) ?> students">
+          <span class="management-stat-icon bg-label-primary"><i class="bx bx-group" aria-hidden="true"></i></span>
+          <span class="management-collected-copy"><span>Students</span><strong data-stat="students"><?= number_format($analytics['students']) ?></strong></span>
+          <i class="bx bx-chevron-down management-collected-chevron" aria-hidden="true"></i>
+        </a>
+        <?php elseif ($statKey === 'collected'): ?>
         <button type="button" class="card management-stat management-collected-stat" id="management-collected-stat" data-bs-toggle="modal" data-bs-target="#management-collections" aria-haspopup="dialog">
           <span class="management-stat-icon bg-label-<?= $color ?>"><i class="bx <?= $icon ?>" aria-hidden="true"></i></span>
           <span class="management-collected-copy"><span><?= $label ?></span><strong data-stat="collected"><?= synk_management_account_money($collectionTotals['collected']) ?></strong></span>
@@ -209,6 +223,7 @@ $accountName = trim((string)$_SESSION['username']) ?: 'Management';
           <a class="management-feature"<?= !synk_management_operation_allowed($permissions,'events')?' hidden':'' ?> href="<?= synk_management_h($pageUrl('events.php')) ?>"><span class="management-stat-icon bg-label-success"><i class="bx bx-calendar-event" aria-hidden="true"></i></span><div><strong>Events</strong><p>Your organization calendar and participation records.</p><span class="management-feature-state"><?= number_format($activityCounts['events']) ?> in this term</span></div><i class="bx bx-chevron-right" aria-hidden="true"></i></a>
         </section>
       </div>
+      <?php if ($dashboardDirectory) require __DIR__.'/students-view.php'; ?>
     <?php elseif ($page === 'officers'): ?>
       <?php require __DIR__.'/officers-view.php'; ?>
     <?php elseif ($page === 'exemptions'): ?>
@@ -240,12 +255,12 @@ $accountName = trim((string)$_SESSION['username']) ?: 'Management';
 </div>
 <?php require __DIR__.'/mobile-navigation.php'; ?>
 <?php if ($collectionTotals !== null) require __DIR__.'/dashboard-collections-view.php'; ?>
-<?php if (!$evaluationDirectory && in_array($page,['exemptions','events','flag_raising','contributions','students'],true)) require __DIR__.'/exemptions-modal.php'; ?>
+<?php if ($includeExemptions) require __DIR__.'/exemptions-modal.php'; ?>
 <script type="application/json" id="management-config"><?= json_encode(['permissions'=>$permissions,'csrf_token'=>$_SESSION['management_csrf_token'],'user_id'=>(int)$_SESSION['user_id'],'college_id'=>$scope['college_id'],'campus_id'=>$scope['campus_id'],'organization_id'=>$scope['organization_id'],'current_term'=>$currentTerm['key'],'current_exam_term'=>$currentTerm['exam_term'],'current_period_version'=>$currentTerm['period_version'],'current_period'=>$currentTerm['period_key'],'current_term_text'=>$currentTerm['term_text'],'term'=>$term['key'],'exam_term'=>$term['exam_term'],'directory_term'=>$directory['filters']['term'] ?? $term['key'],'term_labels'=>array_reduce($years,static function($labels,$year){ for($sem=1;$sem<=3;$sem++) $labels[$year['ay_id'].':'.$sem]=$year['ay'].' · '.synk_semester_label($sem); return $labels; },[]),'page'=>$page,'today'=>date('Y-m-d'),'endpoint'=>'/api/management'],JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) ?></script>
 <script src="/workspace-assets/assets/vendor/js/bootstrap.js"></script>
 <script src="/workspace-assets/assets/vendor/libs/perfect-scrollbar/perfect-scrollbar.js"></script>
 <script src="/workspace-assets/assets/vendor/js/menu.js"></script><script src="/workspace-assets/assets/js/main.js"></script><script src="portal.js?v=1" defer></script>
-<?php if ($page === 'students' && $canViewStudentRecords): ?><script src="student-financial.js?v=1" defer></script><?php endif; ?>
+<?php if ($hasDirectory && $canViewStudentRecords): ?><script src="student-financial.js?v=1" defer></script><?php endif; ?>
 <?php if ($page === 'officers'): ?><script src="officers.js?v=1" defer></script><?php endif; ?>
 <?php if ($page === 'reports'): ?><script src="reports.js?v=1" defer></script><?php endif; ?>
 <?php if ($page === 'student_permits'): ?><script src="student-permits.js?v=1" defer></script><?php endif; ?>
@@ -253,6 +268,6 @@ $accountName = trim((string)$_SESSION['username']) ?: 'Management';
 <?php if ($page === 'payment_corrections'): ?><script src="payment-corrections.js?v=1" defer></script><?php endif; ?>
 <?php if (in_array($page,['events','flag_raising'],true)): ?><script src="/workspace-assets/assets/vendor/libs/management-qr/jsQR.js" defer></script><script src="attendance.js?v=1" defer></script><?php endif; ?>
 <?php if (!empty($canRecordPastAttendance)): ?><script src="past-attendance.js?v=1" defer></script><?php endif; ?>
-<script src="workspace.js?v=1" defer></script>
-<?php if (!$evaluationDirectory && in_array($page,['exemptions','events','flag_raising','contributions','students'],true)): ?><script src="exemptions.js?v=1" defer></script><?php endif; ?>
+<script src="workspace.js?v=2" defer></script>
+<?php if ($includeExemptions): ?><script src="exemptions.js?v=2" defer></script><?php endif; ?>
 </body></html>

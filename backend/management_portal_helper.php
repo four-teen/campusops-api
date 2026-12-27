@@ -21,22 +21,20 @@ function synk_management_query(mysqli $conn, string $sql, string $types = '', ar
     } finally { $stmt->close(); }
 }
 
-function synk_management_complete_verified_login(mysqli $conn, array $identity): void
+function campusops_management_verified_account(mysqli $conn, array $identity): ?array
 {
     $email = synk_normalize_email((string)($identity['email'] ?? ''));
     $sub = trim((string)($identity['sub'] ?? ''));
     if (!$sub || !filter_var($identity['email_verified'] ?? false, FILTER_VALIDATE_BOOLEAN)
         || !synk_account_email_allowed($email, ['management'], (string)synk_auth_settings()['allowed_domain'])) {
-        throw new DomainException('management_access_denied');
+        return null;
     }
     $account = synk_find_useraccount_by_email($conn, $email);
-    if (!$account || !synk_management_account_has_access($conn, $account)) throw new DomainException('management_access_denied');
+    if (!$account || !synk_management_account_has_access($conn, $account)) return null;
     $existingSub = trim((string)($account['google_sub'] ?? ''));
     if ($existingSub !== '' && !hash_equals($existingSub, $sub)) throw new DomainException('google_identity_mismatch');
     synk_record_google_login($conn, (int)$account['user_id'], $sub, true, (string)($identity['name'] ?? ''));
-    $_SESSION['auth_method'] = 'google';
-    synk_complete_user_login($account, $conn, 'management');
-    unset($_SESSION['management_login_csrf']);
+    return $account;
 }
 
 function synk_management_require_scope(mysqli $conn, bool $api = false): array
@@ -53,8 +51,10 @@ function synk_management_require_scope(mysqli $conn, bool $api = false): array
         $deny('Sign in to the Management portal to continue.', 401, '/');
     }
     $account = synk_find_useraccount_by_id($conn, (int)$_SESSION['user_id']);
-    if (($_SESSION['auth_method'] ?? '') !== 'google' || !$account || !synk_management_account_has_access($conn, $account)) {
-        synk_reset_authenticated_session_context();
+    if (($_SESSION['auth_method'] ?? '') !== 'google' || !$account
+        || empty($_SESSION['google_subject']) || !hash_equals((string)$account['google_sub'], $_SESSION['google_subject'])
+        || !synk_management_account_has_access($conn, $account)) {
+        campusops_clear_management_session();
         $deny('Your Management access changed. Sign in again.', 403, '/?auth_status=management_access_denied');
     }
     $scope = synk_management_query($conn, 'SELECT o.organization_id,o.organization_code,o.organization_name,c.college_id,c.college_code,c.college_name,cp.campus_id,cp.campus_name
@@ -70,7 +70,8 @@ function synk_management_require_scope(mysqli $conn, bool $api = false): array
     $_SESSION['college_name'] = $scope['college_name'];
     $_SESSION['campus_id'] = $scope['campus_id'];
     $_SESSION['campus_name'] = $scope['campus_name'];
-    $_SESSION['username'] = $account['username'];
+    $profile = campusops_account_profile($conn, $account['email']);
+    $_SESSION['username'] = $profile['display_name'] ?? $account['username'];
     $_SESSION['email'] = $account['email'];
     return $scope;
 }

@@ -1,20 +1,69 @@
 <?php
 
+function campusops_read_env(string $path): array
+{
+    $lines = file($path, FILE_IGNORE_NEW_LINES);
+    if ($lines === false) throw new RuntimeException('Cannot read the CampusOps environment file.');
+
+    // Keep values local to the API. Treat passwords and secrets literally, without interpolation.
+    $settings = [];
+    foreach ($lines as $index => $line) {
+        if ($index === 0 && str_starts_with($line, "\xEF\xBB\xBF")) $line = substr($line, 3);
+        $line = trim($line);
+        if ($line === '' || $line[0] === '#') continue;
+        $pair = explode('=', $line, 2);
+        $key = trim($pair[0]);
+        if (count($pair) !== 2 || !preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/D', $key) || isset($settings[$key])) {
+            throw new RuntimeException('Invalid or duplicate .env setting on line ' . ($index + 1));
+        }
+        $value = trim($pair[1]);
+        if (str_starts_with($value, '"') || str_starts_with($value, "'")) {
+            if (strlen($value) < 2 || !str_ends_with($value, $value[0])) {
+                throw new RuntimeException('Unclosed .env value on line ' . ($index + 1));
+            }
+            $value = substr($value, 1, -1);
+        }
+        $settings[$key] = $value;
+    }
+    return $settings;
+}
+
+function campusops_local_config(): array
+{
+    $path = getenv('CAMPUSOPS_CONFIG_FILE');
+    if ($path === false || $path === '') {
+        $profile = PHP_OS_FAMILY === 'Windows' ? getenv('LOCALAPPDATA') : false;
+        $private = $profile ? $profile . '/CampusOps/' : null;
+        $paths = [
+            $private ? $private . '.env' : null,
+            dirname(__DIR__) . '/.env',
+            $private ? $private . 'config.php' : null,
+            __DIR__ . '/config.local.php',
+        ];
+        foreach ($paths as $candidate) {
+            if ($candidate && is_file($candidate)) {
+                $path = $candidate;
+                break;
+            }
+        }
+        if (!$path) return [];
+    }
+    if (!is_file($path)) throw new RuntimeException('CampusOps configuration file not found.');
+    if (!str_ends_with($path, '.php')) return campusops_read_env($path);
+
+    // Existing installations can still use their original PHP configuration.
+    $settings = require $path;
+    if (!is_array($settings)) throw new RuntimeException('CampusOps configuration must return an array.');
+    return $settings;
+}
+
 function campusops_config(string $key, string $default = ''): string
 {
     static $local;
-    if ($local === null) {
-        $path = getenv('CAMPUSOPS_CONFIG_FILE');
-        if ($path === false || $path === '') {
-            $profile = PHP_OS_FAMILY === 'Windows' ? getenv('LOCALAPPDATA') : false;
-            $windowsConfig = $profile ? $profile . '/CampusOps/config.php' : '';
-            $path = is_file($windowsConfig) ? $windowsConfig : __DIR__ . '/config.local.php';
-        }
-        $local = is_file($path) ? require $path : [];
-        if (!is_array($local)) throw new RuntimeException('CampusOps configuration must return an array.');
-    }
     $value = getenv($key);
-    return $value === false ? (string)($local[$key] ?? $default) : $value;
+    if ($value !== false) return $value;
+    $local ??= campusops_local_config();
+    return (string)($local[$key] ?? $default);
 }
 
 function campusops_web_origin(): string
@@ -38,6 +87,12 @@ function campusops_session(): void
         'samesite' => 'Lax',
     ]);
     session_start();
+    // Older sessions could combine independently signed-in Google accounts.
+    if (!isset($_SESSION['google_subject']) && (isset($_SESSION['user_id'])
+        || isset($_SESSION['attendance_student_id']) || isset($_SESSION['platform_admin_id']))) {
+        $_SESSION = [];
+        session_regenerate_id(true);
+    }
 }
 
 function campusops_database(string $prefix = 'CAMPUSOPS_DB_'): mysqli

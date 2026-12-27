@@ -20,7 +20,12 @@ function synk_management_directory_filters(mysqli $conn, array $scope, array $in
     if (isset($input['page_size']) && !in_array((string)$input['page_size'],['25','50','100'],true)) throw new DomainException('Choose 25, 50, or 100 students per page.');
     if (isset($input['search']) && !preg_match('//u',(string)$input['search'])) throw new DomainException('Enter valid search text.');
     $filters = synk_dean_students_filters(array_merge($input,['term'=>$directoryTerm]));
-    if ($filters['program_id'] && !synk_management_query($conn,'SELECT program_id FROM tbl_program WHERE college_id=? AND program_id=?','ii',[$scope['college_id'],$filters['program_id']])) throw new DomainException('Choose a program in your college.');
+    if ($filters['program_id']) {
+        $program = synk_management_query($conn,'SELECT program_code,program_name,major FROM tbl_program WHERE college_id=? AND program_id=?','ii',[$scope['college_id'],$filters['program_id']])[0] ?? null;
+        if (!$program) throw new DomainException('Choose a program in your college.');
+        $filters['program_label'] = trim($program['program_code']) ?: $program['program_name'];
+        if (trim((string)$program['major']) !== '') $filters['program_label'] .= ' · '.$program['major'];
+    }
     if ($filters['section_id']) {
         $section = synk_management_query($conn,'SELECT sec.program_id,sec.ay_id,sec.semester FROM tbl_sections sec JOIN tbl_program p ON p.program_id=sec.program_id WHERE p.college_id=? AND sec.section_id=?','ii',[$scope['college_id'],$filters['section_id']]);
         if (!$section || ($filters['program_id'] && (int)$section[0]['program_id'] !== $filters['program_id'])
