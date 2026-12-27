@@ -17,9 +17,9 @@ deployment:
       [[ -d "$state" && ! -L "$state" && -f "$settings" && ! -L "$settings" ]] ||
         fail 'Set the verified subdomain document root in the private CampusOps deployment settings first.'
       IFS= read -r document_root < "$settings"
-      [[ "$document_root" == "$home/public_html/"?* && -d "$document_root" &&
+      [[ "$document_root" == "$home/public_html/campusops-api" && -d "$document_root" &&
          "$(realpath -e -- "$document_root")" == "$document_root" ]] ||
-        fail 'Use the dedicated subdomain directory under public_html.'
+        fail 'Use the dedicated CampusOps folder under public_html.'
 
       umask 077
       releases="$state/releases"
