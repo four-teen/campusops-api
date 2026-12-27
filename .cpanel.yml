@@ -1,0 +1,69 @@
+---
+deployment:
+  tasks:
+    - |
+      /bin/bash -e -u -o pipefail <<'CAMPUSOPS_DEPLOY'
+      fail() {
+        printf '%s\n' "$1" >&2
+        exit 1
+      }
+
+      home=$(realpath -e -- "$HOME")
+      [[ "$home" =~ ^/home[0-9]*/[a-zA-Z0-9_.-]+$ ]] || fail 'Unexpected cPanel home directory.'
+      state="$home/.campusops-api"
+      settings="$state/document-root"
+      checkout="$home/repositories/campusops-api"
+
+      [[ -d "$state" && ! -L "$state" && -f "$settings" && ! -L "$settings" ]] ||
+        fail 'Set the verified subdomain document root in the private CampusOps deployment settings first.'
+      IFS= read -r document_root < "$settings"
+      [[ "$document_root" == "$home/public_html/"?* && -d "$document_root" &&
+         "$(realpath -e -- "$document_root")" == "$document_root" ]] ||
+        fail 'Use the dedicated subdomain directory under public_html.'
+
+      umask 077
+      releases="$state/releases"
+      current="$state/current"
+      [[ ! -L "$releases" ]] || fail 'The CampusOps releases directory must not be a symbolic link.'
+      if [[ -e "$current" || -L "$current" ]]; then
+        [[ -L "$current" && "$(realpath -e -- "$current")" == "$releases/"?* ]] ||
+          fail 'The CampusOps release pointer already exists and is not managed by this deployment.'
+      fi
+      mkdir -p -- "$releases"
+      release=$(mktemp -d -- "$releases/release.XXXXXXXX")
+
+      git -C "$checkout" archive HEAD -- backend management public | tar -x -C "$release"
+      [[ -s "$release/public/index.php" && -s "$release/public/.htaccess" ]] ||
+        fail 'The committed API entry point or rewrite rules are missing.'
+
+      cat > "$release/subdomain-index.php" <<PHP
+      <?php
+      if (is_file('$state/.env')) {
+          putenv('CAMPUSOPS_CONFIG_FILE=$state/.env');
+      }
+      require '$current/public/index.php';
+      PHP
+
+      check_public_file() {
+        if [[ -e "$2" || -L "$2" ]]; then
+          [[ -f "$2" && ! -L "$2" ]] && cmp -s -- "$1" "$2" ||
+            fail "Existing file would be overwritten: $2"
+        fi
+      }
+      publish_public_file() {
+        check_public_file "$1" "$2"
+        if [[ ! -e "$2" ]]; then
+          (umask 022; set -o noclobber; cat -- "$1" > "$2")
+        fi
+      }
+
+      check_public_file "$release/subdomain-index.php" "$document_root/index.php"
+      check_public_file "$release/public/.htaccess" "$document_root/.htaccess"
+
+      # Publish the prepared release in one move. Leave any earlier release available.
+      ln -s -- "$release" "$release/next"
+      mv -Tf -- "$release/next" "$current"
+      publish_public_file "$release/subdomain-index.php" "$document_root/index.php"
+      publish_public_file "$release/public/.htaccess" "$document_root/.htaccess"
+      git -C "$checkout" rev-parse --short HEAD
+      CAMPUSOPS_DEPLOY
